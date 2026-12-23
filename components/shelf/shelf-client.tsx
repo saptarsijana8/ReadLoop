@@ -89,7 +89,7 @@ export function ShelfClient({ initialBooks }: ShelfClientProps) {
 
   // Keep local state in sync after router.refresh() delivers new server data.
   React.useEffect(() => {
-    setBooks(initialBooks);
+    React.startTransition(() => setBooks(initialBooks));
   }, [initialBooks]);
 
   const counts = React.useMemo(() => {

@@ -4,7 +4,7 @@
 
 ReadLoop is a personal reading companion: keep a shelf of the books you are reading, save short notes in your own words, turn any note into a five-slide AI concept lesson with a quiz, and answer spaced reviews on **Day 1, Day 7 and Day 30**. Retention scores (overall, per book and per interval) are computed by the database from your own review history.
 
-Built with **Next.js 14 (App Router) + TypeScript (strict)**, **Tailwind CSS + shadcn/ui + Radix + lucide-react + framer-motion**, **Supabase (Postgres, Auth, RLS)**, **Zod** and server-only **OpenAI-compatible LLM** calls. Designed for one-pass deployment on **Vercel**.
+Built with **Next.js 16 (App Router) + React 19 + TypeScript (strict)**, **Tailwind CSS + shadcn/ui + Radix + lucide-react + framer-motion**, **Supabase (Postgres, Auth, RLS)**, **Zod** and server-only **OpenAI-compatible LLM** calls. Designed for one-pass deployment on **Vercel**.
 
 ---
 
@@ -68,7 +68,7 @@ Each app page has a colocated `loading.tsx` skeleton, and `app/(app)/error.tsx` 
 
 ## Tech stack
 
-- **Next.js 14.2** (App Router, Route Handlers, `next/font/google` Inter), **React 18.3**, **TypeScript 5.9** with `strict: true`
+- **Next.js 16.5** (App Router, Route Handlers), **React 19.3**, **TypeScript 5.9** with `strict: true`
 - **Tailwind CSS 3.4** + `tailwindcss-animate`, **shadcn/ui**-style primitives on **Radix UI** (`dialog`, `alert-dialog`, `dropdown-menu`, `select`, `tabs`, `label`, `separator`, `slot`), **lucide-react**, **framer-motion** (respects `prefers-reduced-motion`), **sonner**
 - **Supabase**: `@supabase/supabase-js`, `@supabase/ssr`, Postgres with Row Level Security, triggers and `SECURITY DEFINER` RPCs
 - **Zod** for every request body, LLM response and external API response

@@ -13,7 +13,7 @@ import { conceptDraftSchema } from '@/lib/validation';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 const strictDraftSchema = conceptDraftSchema.strict();
@@ -24,12 +24,13 @@ const strictDraftSchema = conceptDraftSchema.strict();
  * reviews keep their schedule and past results; pending reviews use the new quiz.
  */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid lesson id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid lesson id.');
 
   const body = await readJsonBody(request);
   if (!body.ok) return body.response;
@@ -52,7 +53,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       quiz_correct_index: input.quiz.correctIndex,
       quiz_explanation: input.quiz.explanation,
     })
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('*')
     .maybeSingle();
@@ -74,17 +75,18 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
 /** DELETE /api/concepts/[id] - removes a lesson and its reviews. Notes are kept. */
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid lesson id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid lesson id.');
 
   const { data: deleted, error } = await supabase
     .from('concepts')
     .delete()
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('id');
 

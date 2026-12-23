@@ -32,7 +32,7 @@ export async function GET(request: Request) {
 
   if (oauthError) return NextResponse.redirect(failure);
 
-  const supabase = createClient();
+  const supabase = await createClient();
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);

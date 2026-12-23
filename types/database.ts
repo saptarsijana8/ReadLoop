@@ -260,6 +260,18 @@ export interface Database {
           explanation: string;
         }[];
       };
+      reserve_lesson_generation: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          allowed: boolean;
+          reservation_id: string | null;
+          retry_after_seconds: number;
+        }[];
+      };
+      release_lesson_generation: {
+        Args: { p_reservation_id: string };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;

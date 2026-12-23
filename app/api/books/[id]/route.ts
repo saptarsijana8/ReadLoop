@@ -13,17 +13,18 @@ import { bookUpdateSchema } from '@/lib/validation';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 /** PATCH /api/books/[id] - update reading status and/or the reason. */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid book id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid book id.');
 
   const body = await readJsonBody(request);
   if (!body.ok) return body.response;
@@ -38,7 +39,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
   const { data: book, error } = await supabase
     .from('books')
     .update(updates)
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('*')
     .maybeSingle();
@@ -56,17 +57,18 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
 /** DELETE /api/books/[id] - removes the book, its notes, lessons and reviews. */
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid book id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid book id.');
 
   const { data: deleted, error } = await supabase
     .from('books')
     .delete()
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('id');
 

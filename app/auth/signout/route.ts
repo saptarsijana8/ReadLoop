@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * Only POST is allowed so a link or image cannot sign the user out by accident.
  */
 export async function POST(request: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   await supabase.auth.signOut();
   const url = new URL('/login', request.url);
   return NextResponse.redirect(url, { status: 303 });

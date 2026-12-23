@@ -447,6 +447,10 @@ begin
     raise exception using errcode = 'PT409', message = 'This review has already been answered.';
   end if;
 
+  if v_review.due_at > now() then
+    raise exception using errcode = 'PT400', message = 'This review is not due yet.';
+  end if;
+
   select c.quiz_correct_index, c.quiz_explanation
   into v_correct_index, v_explanation
   from public.concepts c
@@ -466,6 +470,103 @@ begin
     and r.answered_at is null;
 
   return query select v_is_correct, v_correct_index, v_explanation;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- RPC: reserve_lesson_generation()
+-- Atomically reserves one lesson-generation attempt. The authenticated client
+-- cannot directly read or mutate the ledger, preventing users from bypassing
+-- the hourly limit by deleting rows.
+-- ----------------------------------------------------------------------------
+
+drop function if exists public.reserve_lesson_generation();
+
+create function public.reserve_lesson_generation()
+returns table (
+  allowed boolean,
+  reservation_id uuid,
+  retry_after_seconds integer
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_reservation_id uuid;
+  v_count integer;
+  v_oldest_allowed timestamptz;
+begin
+  if v_user_id is null then
+    raise exception using errcode = 'PT401', message = 'You must be signed in to generate a lesson.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext(v_user_id::text));
+
+  delete from public.lesson_generations
+  where user_id = v_user_id
+    and created_at < now() - interval '1 hour';
+
+  insert into public.lesson_generations (user_id)
+  values (v_user_id)
+  returning id into v_reservation_id;
+
+  select count(*) into v_count
+  from public.lesson_generations
+  where user_id = v_user_id
+    and created_at >= now() - interval '1 hour';
+
+  if v_count > 10 then
+    delete from public.lesson_generations
+    where id = v_reservation_id;
+
+    select created_at + interval '1 hour'
+    into v_oldest_allowed
+    from public.lesson_generations
+    where user_id = v_user_id
+    order by created_at asc
+    limit 1;
+
+    return query select
+      false,
+      null::uuid,
+      greatest(1, ceil(extract(epoch from (v_oldest_allowed - now()))))::integer;
+  end if;
+
+  return query select true, v_reservation_id, 0;
+end;
+$$;
+
+-- ----------------------------------------------------------------------------
+-- RPC: release_lesson_generation(reservation_id)
+-- Removes a reservation after a vague result or LLM failure.
+-- ----------------------------------------------------------------------------
+
+drop function if exists public.release_lesson_generation(uuid);
+
+create function public.release_lesson_generation(p_reservation_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null then
+    raise exception using errcode = 'PT401', message = 'You must be signed in to generate a lesson.';
+  end if;
+
+  if p_reservation_id is null then
+    return false;
+  end if;
+
+  delete from public.lesson_generations
+  where id = p_reservation_id
+    and user_id = v_user_id;
+
+  return found;
 end;
 $$;
 
@@ -614,21 +715,11 @@ create policy "reviews_select_own" on public.reviews
   for select to authenticated
   using (auth.uid() = user_id);
 
--- lesson_generations (rate limit ledger)
+-- lesson_generations is server-managed. Authenticated clients have no table
+-- grants and cannot read, insert or delete ledger rows directly.
 drop policy if exists "lesson_generations_select_own" on public.lesson_generations;
-create policy "lesson_generations_select_own" on public.lesson_generations
-  for select to authenticated
-  using (auth.uid() = user_id);
-
 drop policy if exists "lesson_generations_insert_own" on public.lesson_generations;
-create policy "lesson_generations_insert_own" on public.lesson_generations
-  for insert to authenticated
-  with check (auth.uid() = user_id);
-
 drop policy if exists "lesson_generations_delete_own" on public.lesson_generations;
-create policy "lesson_generations_delete_own" on public.lesson_generations
-  for delete to authenticated
-  using (auth.uid() = user_id);
 
 -- ----------------------------------------------------------------------------
 -- Privileges
@@ -636,9 +727,10 @@ create policy "lesson_generations_delete_own" on public.lesson_generations
 
 revoke all on public.profiles, public.books, public.notes, public.concepts,
   public.reviews, public.lesson_generations from anon;
+revoke all on public.lesson_generations from authenticated;
 
 grant select, insert, update, delete on public.profiles, public.books, public.notes,
-  public.concepts, public.lesson_generations to authenticated;
+  public.concepts to authenticated;
 grant select on public.reviews to authenticated;
 
 grant all on public.profiles, public.books, public.notes, public.concepts,
@@ -665,3 +757,9 @@ grant execute on function public.create_concept_with_reviews(
 
 revoke all on function public.answer_review(uuid, smallint) from public, anon;
 grant execute on function public.answer_review(uuid, smallint) to authenticated, service_role;
+
+revoke all on function public.reserve_lesson_generation() from public, anon;
+grant execute on function public.reserve_lesson_generation() to authenticated, service_role;
+
+revoke all on function public.release_lesson_generation(uuid) from public, anon;
+grant execute on function public.release_lesson_generation(uuid) to authenticated, service_role;

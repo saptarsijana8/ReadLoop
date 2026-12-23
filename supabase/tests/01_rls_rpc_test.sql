@@ -142,6 +142,11 @@ end;
 $$;
 
 -- Answering: wrong answer first, server computes is_correct.
+reset role;
+update public.reviews set due_at = now() - interval '1 minute'
+where concept_id = current_setting('test.concept_a1')::uuid and interval_days = 1;
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 select id as review_a1_day1 from public.reviews
 where concept_id = current_setting('test.concept_a1')::uuid and interval_days = 1 \gset
 select set_config('test.review_a1_day1', :'review_a1_day1', false);
@@ -154,6 +159,18 @@ do $$
 begin
   if current_setting('test.is_correct') <> 'f' then raise exception 'FAIL: wrong answer was marked correct'; end if;
   if current_setting('test.correct_index') <> '1' then raise exception 'FAIL: correct_index should be 1'; end if;
+
+  begin
+    perform public.answer_review(
+      (select id from public.reviews
+       where concept_id = current_setting('test.concept_a1')::uuid
+         and interval_days = 30),
+      1::smallint
+    );
+    raise exception 'FAIL: future review was accepted';
+  exception when sqlstate 'PT400' then
+    null; -- expected
+  end;
 
   -- A second answer must be rejected.
   begin
@@ -197,6 +214,14 @@ select public.create_concept_with_reviews(
 select set_config('test.concept_a3', :'concept_a3', false);
 
 -- concept_a2 day 1: correct (index 1); concept_a3 day 1: correct (index 2); concept_a3 day 7: wrong (index 0).
+reset role;
+update public.reviews r set due_at = now() - interval '1 minute'
+from public.concepts c
+where r.concept_id = c.id
+  and c.title in ('Habit Stacking', 'Environment Design')
+  and r.interval_days in (1, 7);
+set role authenticated;
+set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 select (public.answer_review(r.id, 1::smallint)).is_correct as a2_d1 from public.reviews r
 where r.concept_id = current_setting('test.concept_a2')::uuid and r.interval_days = 1 \gset
 select set_config('test.a2_d1_correct', :'a2_d1', false);
@@ -325,7 +350,10 @@ begin
   if (select count(*) from public.concepts) <> 0 then raise exception 'FAIL: B can read A''s concepts'; end if;
   if (select count(*) from public.reviews) <> 0 then raise exception 'FAIL: B can read A''s reviews'; end if;
   if (select count(*) from public.profiles) <> 1 then raise exception 'FAIL: B should only see their own profile'; end if;
-  if (select count(*) from public.lesson_generations) <> 0 then raise exception 'FAIL: B should not see A''s generation ledger'; end if;
+  begin
+    perform count(*) from public.lesson_generations;
+    raise exception 'FAIL: B was allowed to read the generation ledger';
+  exception when insufficient_privilege then null; end;
   if (select display_name from public.profiles) <> 'Bob Sen' then raise exception 'FAIL: B sees the wrong profile'; end if;
 end;
 $$;

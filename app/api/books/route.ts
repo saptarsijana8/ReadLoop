@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /** POST /api/books - add a book to the signed-in user's shelf. */
 export async function POST(request: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

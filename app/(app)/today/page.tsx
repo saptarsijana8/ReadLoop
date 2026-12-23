@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function TodayPage() {
   const user = await requirePageUser();
-  const data = await getTodayData(user.id, getUserTimeZone());
+  const data = await getTodayData(user.id, await getUserTimeZone());
 
   return <TodayClient data={data} />;
 }

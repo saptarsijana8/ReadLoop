@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  * Timestamps are ISO 8601 in UTC.
  */
 export async function GET() {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

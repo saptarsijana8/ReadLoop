@@ -75,18 +75,22 @@ export function BookForm({ onSuccess, onCancel }: BookFormProps) {
   React.useEffect(() => {
     const trimmed = query.trim();
     if (trimmed.length < 2) {
-      setResults([]);
-      setSearching(false);
-      setHasSearched(false);
-      setSearchError(null);
+      React.startTransition(() => {
+        setResults([]);
+        setSearching(false);
+        setHasSearched(false);
+        setSearchError(null);
+      });
       return;
     }
 
     const controller = new AbortController();
-    setResults([]);
-    setHasSearched(false);
-    setSearchError(null);
-    setSearching(true);
+    React.startTransition(() => {
+      setResults([]);
+      setHasSearched(false);
+      setSearchError(null);
+      setSearching(true);
+    });
 
     const timer = setTimeout(async () => {
       const response = await apiFetch<unknown>(

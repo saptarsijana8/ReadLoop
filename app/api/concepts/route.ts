@@ -18,7 +18,7 @@ export const dynamic = 'force-dynamic';
  * which inserts the concept and its three reviews (Day 1, 7, 30) atomically.
  */
 export async function POST(request: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();

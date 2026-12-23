@@ -13,14 +13,15 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic';
 
 interface BookPageProps {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 export default async function BookPage({ params }: BookPageProps) {
-  if (!isUuid(params.id)) notFound();
+  const { id } = await params;
+  if (!isUuid(id)) notFound();
 
   const user = await requirePageUser();
-  const details = await getBookDetails(user.id, params.id);
+  const details = await getBookDetails(user.id, id);
   if (!details) notFound();
 
   return (
@@ -30,7 +31,7 @@ export default async function BookPage({ params }: BookPageProps) {
       concepts={details.concepts}
       retention={details.retention}
       nowIso={new Date().toISOString()}
-      timeZone={getUserTimeZone()}
+      timeZone={await getUserTimeZone()}
     />
   );
 }

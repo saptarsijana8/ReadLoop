@@ -88,8 +88,12 @@ export function BookDetailClient({
   // ---- server data synced into local state --------------------------------
   const [notes, setNotes] = React.useState<NoteRow[]>(initialNotes);
   const [concepts, setConcepts] = React.useState<ConceptWithReviews[]>(initialConcepts);
-  React.useEffect(() => setNotes(initialNotes), [initialNotes]);
-  React.useEffect(() => setConcepts(initialConcepts), [initialConcepts]);
+  React.useEffect(() => {
+    React.startTransition(() => setNotes(initialNotes));
+  }, [initialNotes]);
+  React.useEffect(() => {
+    React.startTransition(() => setConcepts(initialConcepts));
+  }, [initialConcepts]);
 
   const [tab, setTab] = React.useState<TabValue>(
     initialNotes.length === 0 && initialConcepts.length > 0 ? 'lessons' : 'notes',
@@ -108,8 +112,10 @@ export function BookDetailClient({
   const reasonInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    setStatus(book.status);
-    setReason(book.reason);
+    React.startTransition(() => {
+      setStatus(book.status);
+      setReason(book.reason);
+    });
   }, [book.status, book.reason]);
 
   async function handleStatusChange(next: BookStatus) {

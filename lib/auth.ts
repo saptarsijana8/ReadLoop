@@ -8,7 +8,7 @@ import { isValidTimeZone } from '@/lib/utils';
 
 /** Returns the authenticated user (validated with Supabase Auth) or null. */
 export async function getAuthUser(): Promise<User | null> {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -27,7 +27,8 @@ export async function requirePageUser(): Promise<User> {
  * x-vercel-ip-timezone header is set from the visitor's IP; otherwise UTC.
  * Due dates are always stored and compared in UTC.
  */
-export function getUserTimeZone(): string {
-  const timeZone = headers().get('x-vercel-ip-timezone');
+export async function getUserTimeZone(): Promise<string> {
+  const headerStore = await headers();
+  const timeZone = headerStore.get('x-vercel-ip-timezone');
   return isValidTimeZone(timeZone) ? timeZone : 'UTC';
 }

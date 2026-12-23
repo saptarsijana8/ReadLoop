@@ -53,7 +53,7 @@ export const apiErrorBodySchema = z.object({
   error: z.object({
     code: z.enum(API_ERROR_CODES),
     message: z.string(),
-    fieldErrors: z.record(z.array(z.string())).optional(),
+    fieldErrors: z.record(z.string(), z.array(z.string())).optional(),
     retryAfterSeconds: z.number().int().nonnegative().optional(),
   }),
 });
@@ -66,24 +66,21 @@ export type ApiErrorInfo = z.infer<typeof apiErrorBodySchema>['error'];
 
 function requiredText(label: string, max: number) {
   return z
-    .string({
-      required_error: `${label} is required.`,
-      invalid_type_error: `${label} is required.`,
-    })
+    .string({ error: `${label} is required.` })
     .trim()
     .min(1, `${label} is required.`)
     .max(max, `${label} must be ${max} characters or fewer.`);
 }
 
 const emailSchema = z
-  .string({ required_error: 'Email is required.', invalid_type_error: 'Email is required.' })
+  .string({ error: 'Email is required.' })
   .trim()
   .min(1, 'Email is required.')
   .max(254, 'Email is too long.')
   .email('Enter a valid email address.');
 
 const passwordSchema = z
-  .string({ required_error: 'Password is required.', invalid_type_error: 'Password is required.' })
+  .string({ error: 'Password is required.' })
   .min(1, 'Password is required.')
   .min(8, 'Password must be at least 8 characters.')
   .max(72, 'Password must be 72 characters or fewer.');
@@ -109,9 +106,10 @@ export type SignupInput = z.infer<typeof signupSchema>;
 // Books
 // ---------------------------------------------------------------------------
 
-export const bookStatusSchema = z.enum(BOOK_STATUSES, {
-  errorMap: () => ({ message: 'Choose a valid reading status.' }),
-});
+export const bookStatusSchema = z.enum(
+  ['want_to_read', 'reading', 'finished'],
+  { error: 'Choose a valid reading status.' },
+);
 
 export const bookCreateSchema = z.object({
   title: requiredText('Title', LIMITS.title),
@@ -144,7 +142,7 @@ export const bookUpdateSchema = z
 export type BookUpdateInput = z.infer<typeof bookUpdateSchema>;
 
 export const bookSearchQuerySchema = z
-  .string({ required_error: 'Type something to search for.' })
+  .string({ error: 'Type something to search for.' })
   .trim()
   .min(2, 'Type at least 2 characters to search.')
   .max(LIMITS.searchQuery, `Search text must be ${LIMITS.searchQuery} characters or fewer.`);
@@ -200,7 +198,7 @@ export type NoteUpdateInput = z.infer<typeof noteUpdateSchema>;
 // ---------------------------------------------------------------------------
 
 const quizOptionSchema = z
-  .string({ required_error: 'Every quiz option needs text.' })
+  .string({ error: 'Every quiz option needs text.' })
   .trim()
   .min(1, 'Every quiz option needs text.')
   .max(300, 'Quiz options must be 300 characters or fewer.');
@@ -227,7 +225,7 @@ export const conceptDraftSchema = z.object({
       question: requiredText('Quiz question', 1000),
       options: z.tuple([quizOptionSchema, quizOptionSchema, quizOptionSchema, quizOptionSchema]),
       correctIndex: z
-        .number({ invalid_type_error: 'Choose which option is correct.' })
+        .number({ error: 'Choose which option is correct.' })
         .int('Choose a correct answer between 0 and 3.')
         .min(0, 'Choose a correct answer between 0 and 3.')
         .max(3, 'Choose a correct answer between 0 and 3.'),
@@ -292,7 +290,7 @@ export const answerReviewSchema = z
   .object({
     reviewId: z.string().uuid('Invalid review id.'),
     selectedIndex: z
-      .number({ invalid_type_error: 'Choose an answer first.' })
+      .number({ error: 'Choose an answer first.' })
       .int('Choose an answer between 0 and 3.')
       .min(0, 'Choose an answer between 0 and 3.')
       .max(3, 'Choose an answer between 0 and 3.'),
@@ -317,7 +315,7 @@ export type AnswerReviewResponse = z.infer<typeof answerReviewResponseSchema>;
 export function fieldErrorsFromZod(error: z.ZodError): Record<string, string[]> {
   const flattened = error.flatten();
   const result: Record<string, string[]> = {};
-  for (const [key, messages] of Object.entries(flattened.fieldErrors)) {
+  for (const [key, messages] of Object.entries(flattened.fieldErrors) as [string, string[]][]) {
     if (messages && messages.length > 0) result[key] = messages;
   }
   if (error.issues.some((issue) => issue.path.length === 0) && flattened.formErrors.length > 0) {

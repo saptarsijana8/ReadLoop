@@ -22,7 +22,7 @@ export default async function AccountPage() {
       data={data}
       displayName={displayName}
       email={email}
-      timeZone={getUserTimeZone()}
+      timeZone={await getUserTimeZone()}
     />
   );
 }

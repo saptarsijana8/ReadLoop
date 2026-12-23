@@ -19,9 +19,9 @@ export function getSupabaseEnv(): { url: string; anonKey: string } {
  * Request-scoped Supabase client for Server Components, Route Handlers and
  * Server Actions. Always create a fresh client per request.
  */
-export function createClient() {
+export async function createClient() {
   const { url, anonKey } = getSupabaseEnv();
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
 
   return createServerClient<Database>(url, anonKey, {
     cookies: {

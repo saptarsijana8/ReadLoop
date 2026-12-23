@@ -10,7 +10,7 @@ const AUTH_PAGES = new Set(['/login', '/signup']);
  * API routes and /auth/* are excluded from the matcher and authenticate
  * themselves (JSON 401 instead of a redirect).
  */
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { response, user } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
 

@@ -12,7 +12,6 @@ import { generateLessonSchema } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
-const HOUR_MS = 60 * 60 * 1000;
 const MAX_GENERATIONS_PER_HOUR = 10;
 
 /**
@@ -21,7 +20,7 @@ const MAX_GENERATIONS_PER_HOUR = 10;
  * the per-user hourly rate limit, calls the LLM, and returns an UNSAVED draft.
  */
 export async function POST(request: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -51,48 +50,20 @@ export async function POST(request: Request) {
   if (!book) return jsonError(404, 'not_found', 'The book for this note no longer exists.');
 
   // ---- Rate limit: 10 generations per user per rolling hour -----------------
-  // Insert a reservation first, then count the window. If this attempt pushes
-  // the count over the limit it is removed again and never counted.
-  const { data: reservation, error: reserveError } = await supabase
-    .from('lesson_generations')
-    .insert({ user_id: user.id })
-    .select('id, created_at')
-    .single();
-  if (reserveError || !reservation) {
+  // The ledger is server-managed by SECURITY DEFINER RPCs; clients cannot read
+  // or delete their own reservations to bypass the limit.
+  const { data: reservations, error: reserveError } =
+    await supabase.rpc('reserve_lesson_generation');
+  if (reserveError) {
+    return jsonError(500, 'server_error', SERVER_ERROR_MESSAGE);
+  }
+  const reservation = reservations?.[0];
+  if (!reservation) {
     return jsonError(500, 'server_error', SERVER_ERROR_MESSAGE);
   }
 
-  const releaseReservation = async () => {
-    await supabase
-      .from('lesson_generations')
-      .delete()
-      .eq('id', reservation.id)
-      .eq('user_id', user.id);
-  };
-
-  const windowStartIso = new Date(Date.now() - HOUR_MS).toISOString();
-  const { data: recentRows, error: recentError } = await supabase
-    .from('lesson_generations')
-    .select('id, created_at')
-    .eq('user_id', user.id)
-    .gte('created_at', windowStartIso)
-    .order('created_at', { ascending: false });
-
-  if (recentError) {
-    await releaseReservation();
-    return jsonError(500, 'server_error', SERVER_ERROR_MESSAGE);
-  }
-
-  const recent = recentRows ?? [];
-  if (recent.length > MAX_GENERATIONS_PER_HOUR) {
-    await releaseReservation();
-    // The oldest of the 10 most recent successes frees up a slot in an hour.
-    const blockingRow = recent[MAX_GENERATIONS_PER_HOUR - 1];
-    let retryAfterSeconds = 3600;
-    if (blockingRow) {
-      const freesAtMs = new Date(blockingRow.created_at).getTime() + HOUR_MS;
-      retryAfterSeconds = Math.max(1, Math.ceil((freesAtMs - Date.now()) / 1000));
-    }
+  if (!reservation.allowed) {
+    const retryAfterSeconds = Math.max(1, Number(reservation.retry_after_seconds ?? 3600));
     const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
     return jsonError(
       429,
@@ -102,6 +73,17 @@ export async function POST(request: Request) {
       { 'Retry-After': String(retryAfterSeconds) },
     );
   }
+
+  const reservationId = reservation.reservation_id;
+  if (!reservationId) {
+    return jsonError(500, 'server_error', SERVER_ERROR_MESSAGE);
+  }
+
+  const releaseReservation = async () => {
+    await supabase.rpc('release_lesson_generation', {
+      p_reservation_id: reservationId,
+    });
+  };
 
   try {
     const result = await generateLessonDraft({

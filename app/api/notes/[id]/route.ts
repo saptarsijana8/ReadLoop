@@ -13,17 +13,18 @@ import { noteUpdateSchema } from '@/lib/validation';
 export const dynamic = 'force-dynamic';
 
 interface RouteContext {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 /** PATCH /api/notes/[id] - edit a note's text and optional chapter/page. */
 export async function PATCH(request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid note id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid note id.');
 
   const body = await readJsonBody(request);
   if (!body.ok) return body.response;
@@ -37,7 +38,7 @@ export async function PATCH(request: Request, { params }: RouteContext) {
       content: parsed.data.content,
       reference: parsed.data.reference,
     })
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('*')
     .maybeSingle();
@@ -55,17 +56,18 @@ export async function PATCH(request: Request, { params }: RouteContext) {
 
 /** DELETE /api/notes/[id] - delete a note (lessons made from it are kept). */
 export async function DELETE(_request: Request, { params }: RouteContext) {
-  const supabase = createClient();
+  const { id } = await params;
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
-  if (!isUuid(params.id)) return jsonError(400, 'bad_request', 'Invalid note id.');
+  if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid note id.');
 
   const { data: deleted, error } = await supabase
     .from('notes')
     .delete()
-    .eq('id', params.id)
+    .eq('id', id)
     .eq('user_id', user.id)
     .select('id');
 

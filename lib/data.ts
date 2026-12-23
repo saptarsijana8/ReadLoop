@@ -51,7 +51,7 @@ export interface ShelfBook extends BookRow {
 }
 
 export async function getShelfBooks(userId: string): Promise<ShelfBook[]> {
-  const supabase = createClient();
+  const supabase = await createClient();
   const { data: books, error } = await supabase
     .from('books')
     .select('*')
@@ -96,7 +96,7 @@ export async function getBookDetails(
   userId: string,
   bookId: string,
 ): Promise<BookDetails | null> {
-  const supabase = createClient();
+  const supabase = await createClient();
 
   const { data: book, error: bookError } = await supabase
     .from('books')
@@ -195,7 +195,7 @@ export interface TodayData {
 }
 
 export async function getTodayData(userId: string, timeZone: string): Promise<TodayData> {
-  const supabase = createClient();
+  const supabase = await createClient();
   const now = new Date();
   const nowIso = now.toISOString();
   const dayStartIso = startOfTodayInTimeZone(timeZone, now).toISOString();
@@ -307,7 +307,7 @@ export interface AccountData {
 }
 
 export async function getAccountData(userId: string): Promise<AccountData> {
-  const supabase = createClient();
+  const supabase = await createClient();
 
   const [profileRes, overallRes, intervalsRes, booksRes, notesRes, conceptsRes, exportRes] =
     await Promise.all([
@@ -375,7 +375,7 @@ export interface ExportRow {
 
 /** All answered reviews for the user, joined to concept and book titles. */
 export async function getExportRows(userId: string): Promise<ExportRow[]> {
-  const supabase = createClient();
+  const supabase = await createClient();
 
   const { data: reviews, error } = await supabase
     .from('reviews')

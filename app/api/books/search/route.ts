@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
  * consistent error handling and to keep any API key private.
  */
 export async function GET(request: Request) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
