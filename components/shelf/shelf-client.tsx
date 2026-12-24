@@ -180,7 +180,7 @@ export function ShelfClient({ initialBooks }: ShelfClientProps) {
             Every book you are reading, plus the lessons you have kept from it.
           </p>
         </div>
-        <Button onClick={() => setAddOpen(true)} className="w-full sm:w-auto">
+        <Button onClick={() => setAddOpen(true)} className="hidden sm:inline-flex sm:w-auto">
           <Plus aria-hidden="true" />
           Add book
         </Button>
@@ -382,6 +382,15 @@ export function ShelfClient({ initialBooks }: ShelfClientProps) {
           )}
         </>
       )}
+
+      {/* Floating add button (mobile) */}
+      <Button
+        onClick={() => setAddOpen(true)}
+        aria-label="Add book"
+        className="fixed bottom-24 right-4 z-40 h-14 w-14 rounded-full p-0 shadow-lg lg:hidden"
+      >
+        <Plus className="h-6 w-6" aria-hidden="true" />
+      </Button>
 
       {/* Add book modal */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>

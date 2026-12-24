@@ -62,6 +62,26 @@ function firstMessages(fieldErrors: Record<string, string[]>): Record<string, st
   return result;
 }
 
+/** Shows remaining characters once a note is within 10% of the limit. */
+function NoteCharacterCounter({ length, limit }: { length: number; limit: number }) {
+  if (length < Math.floor(limit * 0.9)) return null;
+  const remaining = limit - length;
+  const atLimit = remaining <= 0;
+  return (
+    <p
+      aria-live="polite"
+      className={cn(
+        'text-right text-xs font-medium tabular-nums',
+        atLimit ? 'text-danger' : 'text-warning',
+      )}
+    >
+      {atLimit
+        ? `Limit reached: ${limit.toLocaleString()} characters`
+        : `${remaining.toLocaleString()} characters left`}
+    </p>
+  );
+}
+
 export function NotesTab({
   bookId,
   notes,
@@ -286,6 +306,7 @@ export function NotesTab({
                 hint to add more detail.
               </p>
             )}
+            <NoteCharacterCounter length={content.length} limit={LIMITS.note} />
           </div>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -393,6 +414,10 @@ export function NotesTab({
                             }
                             className="min-h-[112px] text-base leading-relaxed"
                             autoFocus
+                          />
+                          <NoteCharacterCounter
+                            length={editContent.length}
+                            limit={LIMITS.note}
                           />
                           {editErrors.content ? (
                             <p

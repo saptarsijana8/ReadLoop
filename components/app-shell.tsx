@@ -13,6 +13,8 @@ const NAV_ITEMS = [
   { href: '/account', label: 'Account', icon: User },
 ] as const;
 
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.href !== '/books/new');
+
 function isActive(pathname: string, href: string): boolean {
   if (href === '/shelf') {
     return (
@@ -89,8 +91,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Primary"
         className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[#0E0E10]/95 backdrop-blur lg:hidden"
       >
-        <ul className="grid grid-cols-4">
-          {NAV_ITEMS.map((item) => {
+        <ul className="grid grid-cols-3">
+          {MOBILE_NAV_ITEMS.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (

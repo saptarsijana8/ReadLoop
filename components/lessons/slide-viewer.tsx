@@ -192,6 +192,7 @@ export function SlideViewer({
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (confirm) return;
+      if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target) {
         const tag = target.tagName;
@@ -199,7 +200,8 @@ export function SlideViewer({
           tag === 'INPUT' ||
           tag === 'TEXTAREA' ||
           tag === 'SELECT' ||
-          target.isContentEditable
+          target.isContentEditable ||
+          target.closest('[contenteditable="true"], [role="textbox"], [role="combobox"]')
         ) {
           return;
         }

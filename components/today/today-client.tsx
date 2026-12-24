@@ -131,6 +131,7 @@ export function TodayClient({ data }: TodayClientProps) {
   const [skippedMessage, setSkippedMessage] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [error, setError] = React.useState<{ code: string; message: string } | null>(null);
+  const [choiceError, setChoiceError] = React.useState(false);
   const [results, setResults] = React.useState<SessionResult[]>([]);
 
   const submitLock = React.useRef(false);
@@ -158,7 +159,7 @@ export function TodayClient({ data }: TodayClientProps) {
   async function handleSubmit() {
     if (!current || submitLock.current || submitting || resolved) return;
     if (selected === null) {
-      toast.error('Choose an answer first.');
+      setChoiceError(true);
       return;
     }
 
@@ -551,9 +552,22 @@ export function TodayClient({ data }: TodayClientProps) {
               {current.question}
             </h2>
 
+            {choiceError ? (
+              <p
+                id="quiz-choice-error"
+                role="alert"
+                className="mt-4 flex items-center gap-2 text-sm font-medium text-danger"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Choose an answer before submitting.
+              </p>
+            ) : null}
+
             <div
               role="radiogroup"
               aria-labelledby="quiz-question"
+              aria-describedby={choiceError ? 'quiz-choice-error' : undefined}
+              aria-invalid={choiceError || undefined}
               className="mt-5 space-y-2.5"
             >
               {current.options.map((option, optionIndex) => {
@@ -586,7 +600,10 @@ export function TodayClient({ data }: TodayClientProps) {
                       name="quiz-option"
                       value={optionIndex}
                       checked={isSelected}
-                      onChange={() => setSelected(optionIndex)}
+                      onChange={() => {
+                        setSelected(optionIndex);
+                        setChoiceError(false);
+                      }}
                       disabled={submitting || resolved}
                       className="peer sr-only"
                     />

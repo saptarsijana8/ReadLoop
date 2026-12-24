@@ -210,13 +210,7 @@ export function BookForm({ onSuccess, onCancel }: BookFormProps) {
         }
         setErrors(first);
       }
-      if (response.error.code === 'duplicate_book') {
-        setFormError(response.error.message);
-        toast.error('Duplicate book', { description: response.error.message });
-      } else {
-        setFormError(response.error.message);
-        toast.error(response.error.message);
-      }
+      setFormError(response.error.message);
       return;
     }
 
