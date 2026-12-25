@@ -193,6 +193,8 @@ async function callChatCompletion(
         model: config.model,
         messages,
         temperature: 0.4,
+        // Leaves room for reasoning models, whose thinking counts toward the limit.
+        max_tokens: 4000,
         response_format: { type: 'json_object' },
       }),
       signal,
