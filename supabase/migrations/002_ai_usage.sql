@@ -93,6 +93,7 @@ begin
       false,
       null::uuid,
       greatest(1, ceil(extract(epoch from (v_oldest_allowed - now()))))::integer;
+    return;
   end if;
 
   return query select true, v_reservation_id, 0;
