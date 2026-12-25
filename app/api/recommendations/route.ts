@@ -39,9 +39,10 @@ export async function POST(request: Request) {
       return jsonError(503, 'server_error', 'Could not read your shelf right now. Please try again.');
     }
 
-    const shelfKeys = new Set(
-      (shelfBooks ?? []).map((book) => bookKey(book.title, book.author)),
-    );
+    const shelfKeys = new Set([
+      ...(shelfBooks ?? []).map((book) => bookKey(book.title, book.author)),
+      ...parsed.data.excluded.map((book) => bookKey(book.title, book.author)),
+    ]);
 
     const { books, searchUnavailable } = await fetchVerifiedRecommendations(
       parsed.data,
