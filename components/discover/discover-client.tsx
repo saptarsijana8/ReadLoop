@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ListenButton } from '@/components/speech/listen-button';
 import { apiFetch } from '@/lib/api-client';
 import { convertBlobToWav, pickRecorderMimeType } from '@/lib/audio-client';
 import { LESSON_LANGUAGES, type LessonLanguage } from '@/lib/languages';
@@ -641,6 +642,11 @@ export function DiscoverClient() {
                             <ThumbsDown aria-hidden="true" />
                             Not for me
                           </Button>
+                          <ListenButton
+                            text={`${book.title} by ${book.author}. ${book.why} ${book.taste}`}
+                            label={`the description of ${book.title}`}
+                            language={language}
+                          />
                         </div>
                       </div>
                     </Card>

@@ -28,6 +28,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { ListenButton } from '@/components/speech/listen-button';
 import { apiFetch } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import {
@@ -501,6 +502,11 @@ export function SlideViewer({
               </p>
               <p className="text-sm font-medium text-foreground">{slide.label}</p>
             </div>
+            <ListenButton
+              className="ml-auto shrink-0"
+              text={`${key === 'mainIdea' ? `${draft.conceptTitle}. ` : ''}${draft[key]}`}
+              label={`slide ${slideIndex + 1}, ${slide.label}`}
+            />
           </div>
           <div className="mt-5 sm:mt-6">
             {key === 'mainIdea' ? (
@@ -529,6 +535,11 @@ export function SlideViewer({
             </p>
             <p className="text-sm font-medium text-foreground">{slide.label}</p>
           </div>
+          <ListenButton
+            className="ml-auto shrink-0"
+            text={`${quiz.question} ${quiz.options.join('. ')} ${quiz.explanation}`}
+            label={`slide ${slideIndex + 1}, ${slide.label}`}
+          />
         </div>
 
         <h2 className="mt-5 break-words text-xl font-semibold leading-snug tracking-tight text-foreground sm:text-2xl">

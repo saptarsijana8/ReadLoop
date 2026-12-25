@@ -27,3 +27,8 @@ export function defaultLanguageFromSarvamCode(code: string | null | undefined): 
   if (code === 'mr-IN') return 'mr';
   return 'en';
 }
+
+/** Best-effort content language detection for generated lesson slides. */
+export function detectContentLanguage(text: string): LessonLanguage {
+  return /[\u0900-\u097F]/.test(text) ? 'hi' : 'en';
+}
