@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { DEMO_SESSION_COOKIE, isDemoEmail } from '@/lib/demo-cookies';
 import { redirectWithCookies, updateSession } from '@/lib/supabase/middleware';
 
 const AUTH_PAGES = new Set(['/login', '/signup']);
@@ -26,6 +27,19 @@ export async function proxy(request: NextRequest) {
       url.searchParams.set('next', `${pathname}${search}`);
     }
     return redirectWithCookies(url, response);
+  }
+
+  // If someone signs in with their own account in a browser that previously
+  // used the demo, drop the demo marker so normal (non-HttpOnly) session
+  // cookies work with the browser Supabase client again.
+  if (!isDemoEmail(user.email) && request.cookies.has(DEMO_SESSION_COOKIE)) {
+    response.cookies.set(DEMO_SESSION_COOKIE, '', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      maxAge: 0,
+    });
   }
 
   if (isAuthPage || isHome) {

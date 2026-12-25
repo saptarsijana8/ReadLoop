@@ -35,7 +35,7 @@ Built with **Next.js 16 (App Router) + React 19 + TypeScript (strict)**, **Tailw
 
 ## Features
 
-- **Auth** — email + password sign-up / sign-in, Google OAuth, email-confirmation handling, cookie-based sessions via `@supabase/ssr`, protected app routes, safe `?next=` redirects, POST-only sign out.
+- **Auth** — email + password sign-up / sign-in, Google OAuth, optional server-side **Try the demo** sign-in (`DEMO_EMAIL` / `DEMO_PASSWORD`), email-confirmation handling, cookie-based sessions via `@supabase/ssr`, protected app routes, safe `?next=` redirects, POST-only sign out.
 - **Shelf** (`/shelf`) — every book with status badge and retention badge. Filter by status (with counts), search by title/author, sort by recently added or title A–Z, change status or delete from the card menu (with confirmation). Empty, filtered-empty and loading states.
 - **Add a book** (`/books/new` or the modal on the shelf) — search-as-you-type against Open Library (400 ms debounce, stale requests cancelled, 5 s timeout, up to 8 results), optional Google Books fallback, or enter the book manually. Title, author, status and a one-line reason are validated with Zod; duplicates are blocked.
 - **Book page** (`/books/[id]`) — cover, retention ring, inline-editable "why you are reading this", status selector, and **Notes** / **Lessons** tabs with full CRUD.
@@ -55,6 +55,7 @@ Built with **Next.js 16 (App Router) + React 19 + TypeScript (strict)**, **Tailw
 | `/` | Server | Redirects to `/today` (signed-in) or `/login` via middleware |
 | `/login`, `/signup` | Client form | Email/password auth and Google OAuth |
 | `/auth/callback` | Route handler | Exchanges a PKCE `code` or email `token_hash` for a session |
+| `POST /auth/demo` | Route handler | Server-side sign-in to `DEMO_EMAIL` / `DEMO_PASSWORD`, HttpOnly session cookies | `503` if demo env missing, `502` if Supabase rejects |
 | `POST /auth/signout` | Route handler | Clears the session and redirects (303) to `/login` |
 | `/shelf` | App page | Shelf with filters, search, sort, card menu, add-book modal |
 | `/books/new` | App page | Full-page add-book form (same `BookForm` as the modal) |
@@ -168,6 +169,9 @@ Copy `.env.example` to `.env.local`. Add the same variables in **Vercel → Proj
 | `GOOGLE_BOOKS_API_KEY` | no | **server only** | Enables the Google Books fallback when Open Library fails, times out or returns no results |
 | `SEED_EMAIL` | no | script only | Demo account email for `npm run seed` (default `demo@readloop.app`) |
 | `SEED_PASSWORD` | only for seeding | **script only** | Private password you choose for the demo account (at least 8 characters). No default; keep it in `.env.local` only. Each seed run sets the existing demo user's password to this value |
+| `DEMO_EMAIL` | no | **server only** | Email of the shared demo account for `POST /auth/demo` (default `demo@readloop.app`). Set to the same email you seeded |
+| `DEMO_PASSWORD` | no | **server only** | Password of the shared demo account. No default; set it to `SEED_PASSWORD`. **Try the demo** is hidden unless `DEMO_PASSWORD` is set (`DEMO_EMAIL` defaults to `demo@readloop.app`) |
+| `DEMO_GENERATION_LIMIT` | no | **server only** | Shared demo lesson-generation cap per rolling hour (integer 1–10, default `3`), layered under the database's 10/hour ledger |
 
 Notes:
 
@@ -285,6 +289,15 @@ Any OpenAI-compatible provider works (OpenAI, Azure OpenAI-compatible gateways, 
 
 Because it uses the service role key, it bypasses RLS by design — run it only against development projects.
 
+### Seeding the shared demo account for "Try the demo"
+
+1. Add `DEMO_EMAIL` and `DEMO_PASSWORD` (matching `SEED_EMAIL` / `SEED_PASSWORD`, or the defaults `demo@readloop.app` + your chosen password) to `.env.local` and to **Vercel → Project → Settings → Environment Variables**. Never commit real values and never add `SUPABASE_SERVICE_ROLE_KEY` to the Vercel app.
+2. Run `npm run seed` locally (requires `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `SEED_PASSWORD`). This creates/confirms the auth user, sets its password to `SEED_PASSWORD` and fills the shelf with sample books, notes, lessons and reviews.
+3. The **Try the demo** button appears on `/login` only when `DEMO_PASSWORD` (and optionally `DEMO_EMAIL`) is present on the server. It calls `POST /auth/demo`, which signs in server-side using the anon key (never the service role key) and stores **HttpOnly** Supabase session cookies, so browser JS cannot use the demo token to call Supabase Auth or PostgREST directly.
+4. The demo account is blocked server-side from deleting books, notes and lessons (`403 forbidden`), and has a stricter generation cap (default 3/hour) on top of the database's 10/hour ledger. No account-editing or password-change endpoint exists in the app.
+
+**What would need database / Supabase Auth rules for full defence in depth:** RLS `DELETE` policies excluding the demo user id on `books`, `notes`, `concepts`; an RLS `UPDATE` policy excluding it on `profiles`; an Auth hook (or disabling email recovery for the demo address) to stop Supabase's hosted recovery flow changing its password; and a demo-specific branch inside `reserve_lesson_generation()` for a globally enforced low hourly cap. None of these are required for the app-level protections above, and no migration was applied here.
+
 ---
 
 ## Database test harness
@@ -342,6 +355,7 @@ Codes: `bad_request`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `dup
 | `DELETE /api/concepts/[id]` | — | `200 { deleted: true }` | `400`, `401`, `404` |
 | `POST /api/reviews/answer` | `{ reviewId, selectedIndex }` (strict — extra keys rejected) | `200 { isCorrect, correctIndex, explanation }` | `400`, `401`, `404`, `409 already_answered` |
 | `GET /api/account/export` | — | `200 text/csv` attachment | `401`, `500` |
+| `POST /auth/demo` | — (same-origin POST) | `200 { ok: true }` (HttpOnly session cookies) | `403`, `502`, `503` |
 | `POST /auth/signout` | — (form post) | `303 → /login` | — |
 | `GET /auth/callback` | `?code=` or `?token_hash=&type=&next=` | `302` to safe `next` | `302 → /login?error=auth_callback` |
 
@@ -381,7 +395,8 @@ Saving a lesson (`POST /api/concepts`) is the only action that creates reviews; 
 - **XSS safety.** No `dangerouslySetInnerHTML` anywhere; all user and model text is rendered as React text nodes. CSV export guards against spreadsheet formula injection (cells starting with `= + - @`, tab or CR are prefixed with `'`) and prepends a UTF-8 BOM.
 - **Auth hardening.** Sessions are refreshed by middleware with `getUser()` (validated with Supabase Auth); redirect targets pass through `sanitizeRedirectPath` (must start with a single `/`, no `\`, never `/login`, `/signup` or `/auth`); sign out is POST-only with a 303 redirect.
 - **Input limits** mirror database constraints in both Zod and SQL (title 200, author 160, reason 200, note 8000, reference 120, slide texts 4000, quiz question 1000, options 300 × 4 distinct, explanation 2000, concept title 200).
-- **Rate limiting:** 10 lesson generations per user per rolling hour, enforced server-side with the `lesson_generations` ledger (see above).
+- **Rate limiting:** 10 lesson generations per user per rolling hour, enforced server-side with the `lesson_generations` ledger (see above). The shared demo account additionally uses an HMAC-signed HttpOnly counter plus a per-instance check (default 3/hour, configurable via `DEMO_GENERATION_LIMIT`), always bounded by the database's 10/hour ledger.
+- **Demo isolation:** demo sessions are established only through `POST /auth/demo` with server-only `DEMO_EMAIL` / `DEMO_PASSWORD`, use HttpOnly auth cookies, and delete routes return `403 forbidden` for the demo user. Changing the password via Supabase's own hosted recovery flow would require a Supabase Auth hook; see [Seeding the shared demo account](#seeding-the-shared-demo-account-for-try-the-demo).
 - **LLM prompt hygiene:** only the user's own book title/author/reason and note are sent; output is parsed as JSON, never evaluated, and strictly validated before being shown or saved.
 - **Type safety:** TypeScript `strict`, no `any` (ESLint `no-restricted-syntax` on `TSAnyKeyword`), ESLint clean, typed Supabase schema in `types/database.ts`.
 
