@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { DEMO_SESSION_COOKIE } from '@/lib/demo-cookies';
 import type { Database } from '@/types/database';
 
 export interface SessionUpdate {
@@ -20,7 +21,10 @@ export async function updateSession(request: NextRequest): Promise<SessionUpdate
     return { response, user: null };
   }
 
+  const isDemoSession = request.cookies.get(DEMO_SESSION_COOKIE)?.value === '1';
+  const secure = process.env.NODE_ENV === 'production';
   const supabase = createServerClient<Database>(url, anonKey, {
+    ...(isDemoSession ? { cookieOptions: { httpOnly: true, secure } } : {}),
     cookies: {
       getAll() {
         return request.cookies.getAll();
@@ -31,7 +35,11 @@ export async function updateSession(request: NextRequest): Promise<SessionUpdate
         }
         response = NextResponse.next({ request });
         for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
+          response.cookies.set(
+            name,
+            value,
+            isDemoSession ? { ...options, httpOnly: true, secure } : options,
+          );
         }
         if (headers) {
           for (const [key, value] of Object.entries(headers)) {

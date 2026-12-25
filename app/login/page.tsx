@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AuthForm } from '@/components/auth/auth-form';
+import { isDemoConfigured } from '@/lib/demo';
 import { sanitizeRedirectPath } from '@/lib/utils';
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
       mode="login"
       next={sanitizeRedirectPath(searchParams.next)}
       callbackError={searchParams.error === 'auth_callback'}
+      demoAvailable={isDemoConfigured()}
     />
   );
 }

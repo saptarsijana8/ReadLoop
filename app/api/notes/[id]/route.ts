@@ -1,3 +1,4 @@
+import { assertNotDemoUser } from '@/lib/demo';
 import { createClient } from '@/lib/supabase/server';
 import {
   jsonError,
@@ -62,6 +63,8 @@ export async function DELETE(_request: Request, { params }: RouteContext) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
+  const demoBlock = assertNotDemoUser(user);
+  if (demoBlock) return demoBlock;
   if (!isUuid(id)) return jsonError(400, 'bad_request', 'Invalid note id.');
 
   const { data: deleted, error } = await supabase

@@ -1,3 +1,8 @@
+import {
+  checkDemoGenerationLimit,
+  isDemoUser,
+  recordDemoGeneration,
+} from '@/lib/demo';
 import { createClient } from '@/lib/supabase/server';
 import {
   jsonError,
@@ -25,6 +30,23 @@ export async function POST(request: Request) {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return jsonError(401, 'unauthorized', UNAUTHORIZED_MESSAGE);
+
+  // The shared demo account has a stricter cap on top of the database's
+  // 10-per-hour ledger so visitors cannot exhaust the AI quota together.
+  const demo = isDemoUser(user);
+  if (demo) {
+    const cap = await checkDemoGenerationLimit(user.id);
+    if (!cap.allowed) {
+      const minutes = Math.max(1, Math.ceil(cap.retryAfterSeconds / 60));
+      return jsonError(
+        429,
+        'rate_limited',
+        `The shared demo account has reached its limit of ${cap.limit} lesson generations per hour. Please try again in about ${minutes} minute${minutes === 1 ? '' : 's'}, or create your own account.`,
+        { retryAfterSeconds: cap.retryAfterSeconds },
+        { 'Retry-After': String(cap.retryAfterSeconds) },
+      );
+    }
+  }
 
   const body = await readJsonBody(request);
   if (!body.ok) return body.response;
@@ -104,6 +126,13 @@ export async function POST(request: Request) {
     }
 
     // Success: the reservation stays and counts as one of the 10 per hour.
+    if (demo) {
+      try {
+        await recordDemoGeneration(user.id);
+      } catch {
+        // Never fail a generated lesson because of the demo usage counter.
+      }
+    }
     return jsonOk({ draft: result.draft });
   } catch (error) {
     await releaseReservation();

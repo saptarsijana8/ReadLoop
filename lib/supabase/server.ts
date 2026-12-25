@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
+import { DEMO_SESSION_COOKIE } from '@/lib/demo-cookies';
 import type { Database } from '@/types/database';
 
 export function getSupabaseEnv(): { url: string; anonKey: string } {
@@ -22,8 +23,13 @@ export function getSupabaseEnv(): { url: string; anonKey: string } {
 export async function createClient() {
   const { url, anonKey } = getSupabaseEnv();
   const cookieStore = await cookies();
+  // Demo sessions are signed in server-side with HttpOnly auth cookies so
+  // browser JS cannot call Supabase Auth or PostgREST with the demo token.
+  const isDemoSession = cookieStore.get(DEMO_SESSION_COOKIE)?.value === '1';
+  const secure = process.env.NODE_ENV === 'production';
 
   return createServerClient<Database>(url, anonKey, {
+    ...(isDemoSession ? { cookieOptions: { httpOnly: true, secure } } : {}),
     cookies: {
       getAll() {
         return cookieStore.getAll();
@@ -31,11 +37,36 @@ export async function createClient() {
       setAll(cookiesToSet) {
         try {
           for (const { name, value, options } of cookiesToSet) {
-            cookieStore.set(name, value, options);
+            cookieStore.set(
+              name,
+              value,
+              isDemoSession ? { ...options, httpOnly: true, secure } : options,
+            );
           }
         } catch {
           // Server Components cannot write cookies. Safe to ignore because the
           // middleware refreshes the session on every request.
+        }
+      },
+    },
+  });
+}
+
+/** Server-only Supabase client used exclusively by POST /auth/demo. */
+export async function createDemoServerClient() {
+  const { url, anonKey } = getSupabaseEnv();
+  const cookieStore = await cookies();
+  const secure = process.env.NODE_ENV === 'production';
+
+  return createServerClient<Database>(url, anonKey, {
+    cookieOptions: { httpOnly: true, secure },
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(cookiesToSet) {
+        for (const { name, value, options } of cookiesToSet) {
+          cookieStore.set(name, value, { ...options, httpOnly: true, secure });
         }
       },
     },

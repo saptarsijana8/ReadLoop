@@ -4,20 +4,22 @@ import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, MailCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, MailCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { Logo } from '@/components/logo';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { getBrowserClient, isBrowserSupabaseConfigured } from '@/lib/supabase/client';
-import { loginSchema, signupSchema } from '@/lib/validation';
+import { apiErrorBodySchema, loginSchema, signupSchema } from '@/lib/validation';
 import { sanitizeRedirectPath } from '@/lib/utils';
 
 interface AuthFormProps {
   mode: 'login' | 'signup';
   next?: string;
   callbackError?: boolean;
+  /** Only true when DEMO_EMAIL and DEMO_PASSWORD are set on the server. */
+  demoAvailable?: boolean;
 }
 
 function mapAuthError(error: { message?: string; code?: string; name?: string }): string {
@@ -93,7 +95,12 @@ function GoogleIcon() {
   );
 }
 
-export function AuthForm({ mode, next, callbackError = false }: AuthFormProps) {
+export function AuthForm({
+  mode,
+  next,
+  callbackError = false,
+  demoAvailable = false,
+}: AuthFormProps) {
   const router = useRouter();
   const isLogin = mode === 'login';
   const safeNext = sanitizeRedirectPath(next, '/today');
@@ -108,7 +115,7 @@ export function AuthForm({ mode, next, callbackError = false }: AuthFormProps) {
       ? 'That sign-in link is invalid or has expired. Please try again.'
       : null,
   );
-  const [pending, setPending] = React.useState<'email' | 'google' | null>(null);
+  const [pending, setPending] = React.useState<'email' | 'google' | 'demo' | null>(null);
   const [needsConfirmation, setNeedsConfirmation] = React.useState<string | null>(null);
 
   const emailRef = React.useRef<HTMLInputElement>(null);
@@ -184,6 +191,34 @@ export function AuthForm({ mode, next, callbackError = false }: AuthFormProps) {
           ? error.message
           : 'Network error. Check your connection and try again.';
       setFormError(mapped);
+      setPending(null);
+    }
+  }
+
+  async function handleDemo() {
+    if (pending) return;
+    setFormError(null);
+    setPending('demo');
+    try {
+      const response = await fetch('/auth/demo', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
+      if (!response.ok) {
+        const parsed = apiErrorBodySchema.safeParse(await response.json().catch(() => null));
+        setFormError(
+          parsed.success
+            ? parsed.data.error.message
+            : 'Could not start the demo session. Please try again.',
+        );
+        setPending(null);
+        return;
+      }
+      toast.success('Welcome to the ReadLoop demo!');
+      router.push(safeNext);
+      router.refresh();
+    } catch {
+      setFormError('Network error. Check your connection and try again.');
       setPending(null);
     }
   }
@@ -420,6 +455,31 @@ export function AuthForm({ mode, next, callbackError = false }: AuthFormProps) {
               )}
             </Button>
           </form>
+
+          {isLogin && demoAvailable ? (
+            <div className="mt-5 border-t border-border pt-5">
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                onClick={() => void handleDemo()}
+                disabled={pending !== null || !configured}
+                aria-busy={pending === 'demo'}
+              >
+                {pending === 'demo' ? (
+                  <Loader2 className="animate-spin" aria-hidden="true" />
+                ) : (
+                  <Sparkles aria-hidden="true" />
+                )}
+                {pending === 'demo' ? 'Opening demo...' : 'Try the demo'}
+              </Button>
+              <p className="mt-2 text-center text-xs leading-relaxed text-muted-foreground">
+                Explore a shared sample shelf with notes, lessons and reviews. Deleting data and
+                account changes are disabled, and lesson generations are limited.
+              </p>
+            </div>
+          ) : null}
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             {isLogin ? (
