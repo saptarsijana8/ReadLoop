@@ -272,6 +272,18 @@ export interface Database {
         Args: { p_reservation_id: string };
         Returns: boolean;
       };
+      reserve_ai_usage: {
+        Args: { p_kind: string };
+        Returns: {
+          allowed: boolean;
+          reservation_id: string | null;
+          retry_after_seconds: number;
+        }[];
+      };
+      release_ai_usage: {
+        Args: { p_reservation_id: string };
+        Returns: boolean;
+      };
     };
     Enums: {
       [_ in never]: never;
