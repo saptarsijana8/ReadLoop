@@ -8,8 +8,10 @@ import {
   Compass,
   Library,
   Loader2,
+  Mic,
   Plus,
   Sparkles,
+  Square,
   ThumbsDown,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -17,6 +19,7 @@ import { BookCover } from '@/components/book-cover';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { apiFetch } from '@/lib/api-client';
+import { convertBlobToWav, pickRecorderMimeType } from '@/lib/audio-client';
 import { LESSON_LANGUAGES, type LessonLanguage } from '@/lib/languages';
 import { cn } from '@/lib/utils';
 import {
@@ -70,9 +73,167 @@ export function DiscoverClient() {
   const [loading, setLoading] = React.useState<'recommend' | 'shelf' | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [emptyMessage, setEmptyMessage] = React.useState<string | null>(null);
+
+  const [micState, setMicState] = React.useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [micError, setMicError] = React.useState<string | null>(null);
+  const [recordSeconds, setRecordSeconds] = React.useState(0);
+  const recorderRef = React.useRef<MediaRecorder | null>(null);
+  const streamRef = React.useRef<MediaStream | null>(null);
+  const chunksRef = React.useRef<Blob[]>([]);
+  const autoStopRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tickRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
+
   const resultsRef = React.useRef<HTMLDivElement>(null);
 
   const canFind = mood !== null && interests.length > 0 && loading === null;
+
+  function clearMicTimers() {
+    if (autoStopRef.current) clearTimeout(autoStopRef.current);
+    if (tickRef.current) clearInterval(tickRef.current);
+    autoStopRef.current = null;
+    tickRef.current = null;
+  }
+
+  function releaseMicStream() {
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    recorderRef.current = null;
+  }
+
+  React.useEffect(() => () => {
+    clearMicTimers();
+    if (recorderRef.current?.state === 'recording') {
+      recorderRef.current.onstop = null;
+      recorderRef.current.stop();
+    }
+    releaseMicStream();
+  }, []);
+
+  async function uploadAudio(blob: Blob, filename: string, attempt = 0): Promise<string> {
+    const form = new FormData();
+    form.append('file', blob, filename);
+    let response: Response;
+    try {
+      response = await fetch('/api/speech/transcribe', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        body: form,
+      });
+    } catch {
+      throw new Error('Network error. Check your connection and try again.');
+    }
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as
+        | { error?: { message?: string } }
+        | null;
+      const message = payload?.error?.message ?? 'Could not transcribe that recording.';
+      // Sarvam accepts WebM/MP4, but if a browser's container is rejected,
+      // convert to WAV with Web Audio and retry once.
+      if (response.status === 400 && attempt === 0) {
+        try {
+          const wav = await convertBlobToWav(blob);
+          return await uploadAudio(wav, 'recording.wav', 1);
+        } catch {
+          // Fall through to the original error.
+        }
+      }
+      throw new Error(message);
+    }
+    const payload = (await response.json().catch(() => null)) as { transcript?: string } | null;
+    if (!payload?.transcript) throw new Error('No transcript came back. Please try again.');
+    return payload.transcript;
+  }
+
+  async function finishRecording() {
+    clearMicTimers();
+    const mimeType = recorderRef.current?.mimeType?.split(';')[0] ?? 'audio/webm';
+    releaseMicStream();
+    const chunks = chunksRef.current;
+    chunksRef.current = [];
+    if (chunks.length === 0) {
+      setMicState('idle');
+      setMicError('No audio was captured. Please try again.');
+      return;
+    }
+    const blob = new Blob(chunks, { type: mimeType });
+    if (blob.size > 2 * 1024 * 1024) {
+      setMicState('idle');
+      setMicError('That recording is too large (max 2 MB). Try a shorter one.');
+      return;
+    }
+    setMicState('transcribing');
+    setMicError(null);
+    try {
+      const transcript = await uploadAudio(blob, `recording.${mimeType.includes('mp4') ? 'm4a' : 'webm'}`);
+      setFreeText((prev) => `${prev}${prev.trim() ? ' ' : ''}${transcript}`.slice(0, 300));
+      toast.success('Transcript added to your preferences.');
+    } catch (error) {
+      setMicError(error instanceof Error ? error.message : 'Could not transcribe that recording.');
+    } finally {
+      setMicState('idle');
+    }
+  }
+
+  async function startRecording() {
+    setMicError(null);
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setMicError('Your browser does not support microphone recording. You can still type.');
+      return;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+      setMicError('Your browser does not support microphone recording. You can still type.');
+      return;
+    }
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setMicError('Microphone permission denied. You can still type your preferences.');
+      return;
+    }
+
+    streamRef.current = stream;
+    chunksRef.current = [];
+    const mimeType = pickRecorderMimeType();
+    let recorder: MediaRecorder;
+    try {
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      setMicError('Could not start recording on this browser. You can still type.');
+      return;
+    }
+
+    recorderRef.current = recorder;
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunksRef.current.push(event.data);
+    };
+    recorder.onstop = () => void finishRecording();
+    recorder.onerror = () => {
+      clearMicTimers();
+      releaseMicStream();
+      setMicState('idle');
+      setMicError('Recording failed. You can still type your preferences.');
+    };
+    recorder.start();
+    setRecordSeconds(0);
+    setMicState('recording');
+    tickRef.current = setInterval(() => setRecordSeconds((value) => value + 1), 1000);
+    // Auto-stop at 29 s so the clip stays within Sarvam's 30 s limit.
+    autoStopRef.current = setTimeout(() => {
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+    }, 29_000);
+  }
+
+  function stopRecording() {
+    clearMicTimers();
+    if (recorderRef.current?.state === 'recording') {
+      recorderRef.current.stop();
+    }
+  }
 
   function toggleInterest(value: RecommendationInterest) {
     setInterests((prev) => {
@@ -296,15 +457,56 @@ export function DiscoverClient() {
             </label>
             <span className="text-xs text-muted-foreground">{freeText.length}/300</span>
           </div>
-          <textarea
-            id="discover-preferences"
-            value={freeText}
-            onChange={(event) => setFreeText(event.target.value.slice(0, 300))}
-            maxLength={300}
-            rows={2}
-            placeholder="e.g. I enjoy short chapters and stories set in small towns"
-            className="w-full resize-none rounded-lg border border-border bg-surface-elevated px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
+          <div className="flex items-start gap-2">
+            <textarea
+              id="discover-preferences"
+              value={freeText}
+              onChange={(event) => setFreeText(event.target.value.slice(0, 300))}
+              maxLength={300}
+              rows={2}
+              placeholder="Type or speak what you like to read..."
+              className="min-w-0 flex-1 resize-none rounded-lg border border-border bg-surface-elevated px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <Button
+              type="button"
+              variant={micState === 'recording' ? 'destructive' : 'secondary'}
+              size="icon"
+              className="h-10 w-10 shrink-0"
+              aria-label={
+                micState === 'recording'
+                  ? 'Stop recording'
+                  : micState === 'transcribing'
+                    ? 'Transcribing recording'
+                    : 'Speak your mood'
+              }
+              aria-pressed={micState === 'recording'}
+              disabled={micState === 'transcribing'}
+              onClick={() => (micState === 'recording' ? stopRecording() : void startRecording())}
+            >
+              {micState === 'transcribing' ? (
+                <Loader2 className="animate-spin" aria-hidden="true" />
+              ) : micState === 'recording' ? (
+                <Square aria-hidden="true" />
+              ) : (
+                <Mic aria-hidden="true" />
+              )}
+            </Button>
+          </div>
+          <div aria-live="polite" className="min-h-[18px] text-xs">
+            {micState === 'recording' ? (
+              <span className="text-accent">Recording... {recordSeconds}s / 29s · tap to stop</span>
+            ) : micState === 'transcribing' ? (
+              <span className="text-muted-foreground">Transcribing your recording...</span>
+            ) : micError ? (
+              <span role="alert" className="text-danger">
+                {micError}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">
+                Up to 29 seconds. Your recording is transcribed and never stored.
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
