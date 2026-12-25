@@ -20,16 +20,17 @@ Built with **Next.js 16 (App Router) + React 19 + TypeScript (strict)**, **Tailw
 8. [Google OAuth](#google-oauth)
 9. [LLM configuration](#llm-configuration)
 10. [Book search (Open Library + Google Books fallback)](#book-search)
-11. [Seed script](#seed-script)
-12. [Database test harness](#database-test-harness)
-13. [API surface](#api-surface)
-14. [Security model](#security-model)
-15. [Product behaviour and design decisions](#product-behaviour-and-design-decisions)
-16. [Accessibility and responsiveness](#accessibility-and-responsiveness)
-17. [Deploying to Vercel](#deploying-to-vercel)
-18. [Scripts](#scripts)
-19. [Troubleshooting](#troubleshooting)
-20. [Known limitations](#known-limitations)
+11. [Discover and Sarvam speech](#discover-and-sarvam-speech)
+12. [Seed script](#seed-script)
+13. [Database test harness](#database-test-harness)
+14. [API surface](#api-surface)
+15. [Security model](#security-model)
+16. [Product behaviour and design decisions](#product-behaviour-and-design-decisions)
+17. [Accessibility and responsiveness](#accessibility-and-responsiveness)
+18. [Deploying to Vercel](#deploying-to-vercel)
+19. [Scripts](#scripts)
+20. [Troubleshooting](#troubleshooting)
+21. [Known limitations](#known-limitations)
 
 ---
 
@@ -166,6 +167,7 @@ Copy `.env.example` to `.env.local`. Add the same variables in **Vercel → Proj
 | `LLM_API_KEY` | yes for lessons | **server only** | API key for any OpenAI-compatible chat completions provider |
 | `LLM_BASE_URL` | yes for lessons | **server only** | Base URL, e.g. `https://api.openai.com/v1`. A full `.../chat/completions` URL also works |
 | `LLM_MODEL` | yes for lessons | **server only** | Model name, e.g. `gpt-4o-mini` |
+| `SARVAM_API_KEY` | yes for speech | **server only** | Sarvam AI subscription key for Discover transcription (`saaras:v4`) and TTS (`bulbul:v3`) |
 | `GOOGLE_BOOKS_API_KEY` | no | **server only** | Enables the Google Books fallback when Open Library fails, times out or returns no results |
 | `SEED_EMAIL` | no | script only | Demo account email for `npm run seed` (default `demo@readloop.app`) |
 | `SEED_PASSWORD` | only for seeding | **script only** | Private password you choose for the demo account (at least 8 characters). No default; keep it in `.env.local` only. Each seed run sets the existing demo user's password to this value |
@@ -270,6 +272,19 @@ Any OpenAI-compatible provider works (OpenAI, Azure OpenAI-compatible gateways, 
 - If `GOOGLE_BOOKS_API_KEY` is set and Open Library errors, times out or returns no results, it falls back to the Google Books API (`externalId = gb:<id>`, covers upgraded to HTTPS).
 - If everything fails the route returns `200 { results: [], unavailable: true, message }`; the form shows the message with a **Retry search** button and the user can always add the book manually.
 - The `BookForm` debounces input by 400 ms, aborts stale requests with `AbortController`, and displays at most 8 results.
+
+---
+
+## Discover and Sarvam speech
+
+`/discover` suggests real published books from your mood, 1–3 interests, reading time, language (English, Hindi, Marathi) and optional preferences:
+
+- `POST /api/recommendations` asks the configured LLM (`lib/llm.ts`) for 8 books as JSON, treats `freeText` strictly as reading-preference data, verifies every suggestion in parallel with `searchBooks()` (normalised title **and** author must match), takes cover/metadata only from the book search, drops books already on your shelf, and returns up to 3. If none survive, it retries once and returns a clear empty state. Descriptions are labelled **AI-generated**.
+- `POST /api/recommendations/shelf` asks the model to pick one `want_to_read` book from your shelf for the current mood and validates the returned id against your own books.
+- `POST /api/speech/transcribe` accepts audio only (max 2 MB) and uses Sarvam `saaras:v4` in `translate` mode to produce English text for the preferences field. Recordings are never stored; WAV conversion via Web Audio is used as a fallback if a browser's WebM/MP4 container is rejected.
+- `POST /api/speech/tts` uses Sarvam `bulbul:v3` (`shubh`, MP3) with `en-IN`, `hi-IN` or `mr-IN`. **Listen** buttons on recommendation cards and lesson slides generate only on tap, cache audio in browser memory for the session, and stop when the slide or page changes. No autoplay.
+- Set the server-only `SARVAM_API_KEY` for speech features. All upstream calls have timeouts and friendly 402 (no credits), 403 (bad key) and 429 (rate limit) errors.
+- Apply `supabase/migrations/002_ai_usage.sql` before using these routes: `ai_usage` has RLS with no direct client writes, and `reserve_ai_usage()` / `release_ai_usage()` atomically cap recommendations at 10/day, TTS at 40/day and STT at 20/day per user. The shared demo account has lower server-side caps (`DEMO_AI_DAILY_CAPS` in `lib/ai-usage.ts`).
 
 ---
 
