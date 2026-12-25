@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarCheck, Library, Plus, User } from 'lucide-react';
+import { CalendarCheck, Compass, Library, Plus, User } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { cn } from '@/lib/utils';
 
 const NAV_ITEMS = [
+  { href: '/discover', label: 'Discover', icon: Compass },
   { href: '/shelf', label: 'Shelf', icon: Library },
   { href: '/today', label: 'Today', icon: CalendarCheck },
   { href: '/books/new', label: 'Add book', icon: Plus },
@@ -91,7 +92,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         aria-label="Primary"
         className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-border bg-[#0E0E10]/95 backdrop-blur lg:hidden"
       >
-        <ul className="grid grid-cols-3">
+        <ul className="grid grid-cols-4">
           {MOBILE_NAV_ITEMS.map((item) => {
             const active = isActive(pathname, item.href);
             const Icon = item.icon;

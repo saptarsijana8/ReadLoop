@@ -363,6 +363,9 @@ export const RECOMMENDATION_INTEREST_LABELS: Record<
   spirituality: 'Spirituality',
 };
 
+export type RecommendationMood = (typeof RECOMMENDATION_MOODS)[number];
+export type RecommendationInterest = (typeof RECOMMENDATION_INTERESTS)[number];
+
 export const MINUTES_PER_DAY = [5, 15, 30] as const;
 
 export const recommendationRequestSchema = z.object({
@@ -383,6 +386,16 @@ export const recommendationRequestSchema = z.object({
     .max(300, 'Preferences must be 300 characters or fewer.')
     .optional()
     .default(''),
+  excluded: z
+    .array(
+      z.object({
+        title: requiredText('Title', 200),
+        author: requiredText('Author', 160),
+      }),
+    )
+    .max(10)
+    .optional()
+    .default([]),
 });
 
 export type RecommendationRequest = z.infer<typeof recommendationRequestSchema>;
@@ -416,6 +429,11 @@ export const recommendationResponseSchema = z.object({
 export const shelfPickRequestSchema = z.object({
   mood: z.enum(RECOMMENDATION_MOODS, { error: 'Choose a mood.' }),
   language: lessonLanguageSchema.default('en'),
+});
+
+export const shelfPickSchema = z.object({
+  book_id: z.string().uuid(),
+  why: z.string().trim().min(1).max(600),
 });
 
 export const shelfPickResponseSchema = z.object({
