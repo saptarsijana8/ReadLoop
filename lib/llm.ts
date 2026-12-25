@@ -126,7 +126,14 @@ export function parseLessonContent(
 // Chat completions call
 // ---------------------------------------------------------------------------
 
-export type LlmErrorKind = 'not_configured' | 'upstream' | 'rate_limited' | 'timeout' | 'invalid_output';
+export type LlmErrorKind =
+  | 'not_configured'
+  | 'upstream'
+  | 'no_credits'
+  | 'bad_key'
+  | 'rate_limited'
+  | 'timeout'
+  | 'invalid_output';
 
 export class LlmError extends Error {
   readonly kind: LlmErrorKind;
@@ -208,6 +215,18 @@ async function callChatCompletion(
   }
 
   if (!response.ok) {
+    if (response.status === 402) {
+      throw new LlmError(
+        'no_credits',
+        'The AI provider has no credits left. Please top up the account and try again.',
+      );
+    }
+    if (response.status === 403) {
+      throw new LlmError(
+        'bad_key',
+        'The AI provider rejected the API key. Please check the server configuration.',
+      );
+    }
     if (response.status === 429) {
       throw new LlmError(
         'rate_limited',
@@ -275,4 +294,118 @@ export async function generateLessonDraft(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * Generic JSON completion helper for non-lesson AI features. Validates the
+ * parsed JSON against `schema` and retries once on invalid output. Lesson
+ * generation continues to use generateLessonDraft() unchanged.
+ */
+export async function completeJson<T>(options: {
+  system: string;
+  user: string;
+  schema: z.ZodType<T>;
+  maxTokens?: number;
+}): Promise<T> {
+  const config = readLlmConfig();
+  if (!config) {
+    throw new LlmError(
+      'not_configured',
+      'AI features are not configured. Add LLM_API_KEY, LLM_BASE_URL and LLM_MODEL on the server.',
+    );
+  }
+
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [
+    { role: 'system', content: options.system },
+    { role: 'user', content: options.user },
+  ];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+
+  try {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      let response: Response;
+      try {
+        response = await fetch(chatCompletionsUrl(config.baseUrl), {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: config.model,
+            messages,
+            temperature: 0.4,
+            max_tokens: options.maxTokens ?? 3000,
+            response_format: { type: 'json_object' },
+          }),
+          signal: controller.signal,
+          cache: 'no-store',
+        });
+      } catch (error) {
+        if (signalAborted(controller.signal, error)) {
+          throw new LlmError('timeout', 'The AI took too long to respond. Please try again.');
+        }
+        throw new LlmError('upstream', 'Could not reach the AI service. Please try again in a moment.');
+      }
+
+      if (!response.ok) {
+        throw llmStatusError(response.status);
+      }
+
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        continue;
+      }
+      const parsedEnvelope = chatCompletionSchema.safeParse(payload);
+      if (!parsedEnvelope.success) continue;
+      const content = parsedEnvelope.data.choices[0]?.message.content ?? '';
+
+      let json: unknown;
+      try {
+        json = JSON.parse(extractJsonObject(content));
+      } catch {
+        continue;
+      }
+      const validated = options.schema.safeParse(json);
+      if (validated.success) return validated.data;
+    }
+    throw new LlmError(
+      'invalid_output',
+      'The AI returned an unexpected answer. Please try again.',
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function signalAborted(signal: AbortSignal, error: unknown): boolean {
+  return signal.aborted || (error instanceof DOMException && error.name === 'AbortError');
+}
+
+function llmStatusError(status: number): LlmError {
+  if (status === 402) {
+    return new LlmError(
+      'no_credits',
+      'The AI provider has no credits left. Please top up the account and try again.',
+    );
+  }
+  if (status === 403) {
+    return new LlmError(
+      'bad_key',
+      'The AI provider rejected the API key. Please check the server configuration.',
+    );
+  }
+  if (status === 429) {
+    return new LlmError(
+      'rate_limited',
+      'The AI service is busy right now. Please wait a moment and try again.',
+    );
+  }
+  return new LlmError(
+    'upstream',
+    'The AI service is temporarily unavailable. Please try again in a moment.',
+  );
 }

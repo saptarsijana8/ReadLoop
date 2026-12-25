@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { lessonLanguageSchema } from '@/lib/languages';
 import type { BookStatus } from '@/types/database';
 
 // ---------------------------------------------------------------------------
@@ -306,6 +307,129 @@ export const answerReviewResponseSchema = z.object({
 });
 
 export type AnswerReviewResponse = z.infer<typeof answerReviewResponseSchema>;
+
+// ---------------------------------------------------------------------------
+// Discover / recommendations
+// ---------------------------------------------------------------------------
+
+export const RECOMMENDATION_MOODS = [
+  'tired',
+  'curious',
+  'stressed',
+  'motivated',
+  'adventurous',
+  'reflective',
+] as const;
+
+export const RECOMMENDATION_MOOD_LABELS: Record<(typeof RECOMMENDATION_MOODS)[number], string> = {
+  tired: 'Tired',
+  curious: 'Curious',
+  stressed: 'Stressed',
+  motivated: 'Motivated',
+  adventurous: 'Adventurous',
+  reflective: 'Reflective',
+};
+
+export const RECOMMENDATION_INTERESTS = [
+  'fiction',
+  'history',
+  'science',
+  'philosophy',
+  'self-growth',
+  'biography',
+  'mystery',
+  'poetry',
+  'technology',
+  'travel',
+  'economics',
+  'spirituality',
+] as const;
+
+export const RECOMMENDATION_INTEREST_LABELS: Record<
+  (typeof RECOMMENDATION_INTERESTS)[number],
+  string
+> = {
+  fiction: 'Fiction',
+  history: 'History',
+  science: 'Science',
+  philosophy: 'Philosophy',
+  'self-growth': 'Self-growth',
+  biography: 'Biography',
+  mystery: 'Mystery',
+  poetry: 'Poetry',
+  technology: 'Technology',
+  travel: 'Travel',
+  economics: 'Economics',
+  spirituality: 'Spirituality',
+};
+
+export const MINUTES_PER_DAY = [5, 15, 30] as const;
+
+export const recommendationRequestSchema = z.object({
+  mood: z.enum(RECOMMENDATION_MOODS, { error: 'Choose a mood.' }),
+  interests: z
+    .array(z.enum(RECOMMENDATION_INTERESTS), { error: 'Choose 1 to 3 interests.' })
+    .min(1, 'Choose at least 1 interest.')
+    .max(3, 'Choose at most 3 interests.')
+    .refine((values) => new Set(values).size === values.length, 'Choose distinct interests.'),
+  minutesPerDay: z.union(
+    [z.literal(5), z.literal(15), z.literal(30)],
+    { error: 'Choose 5, 15 or 30 minutes per day.' },
+  ),
+  language: lessonLanguageSchema.default('en'),
+  freeText: z
+    .string({ error: 'Preferences must be text.' })
+    .trim()
+    .max(300, 'Preferences must be 300 characters or fewer.')
+    .optional()
+    .default(''),
+});
+
+export type RecommendationRequest = z.infer<typeof recommendationRequestSchema>;
+
+export const llmRecommendationsSchema = z.object({
+  books: z
+    .array(
+      z.object({
+        title: requiredText('Title', 200),
+        author: requiredText('Author', 160),
+        why: requiredText('Why', 600),
+        taste: requiredText('Taste', 1200),
+      }),
+    )
+    .min(1)
+    .max(8),
+});
+
+export const recommendationSchema = bookSearchResultSchema.extend({
+  why: z.string(),
+  taste: z.string(),
+});
+
+export type Recommendation = z.infer<typeof recommendationSchema>;
+
+export const recommendationResponseSchema = z.object({
+  books: z.array(recommendationSchema).max(3),
+  message: z.string().optional(),
+});
+
+export const shelfPickRequestSchema = z.object({
+  mood: z.enum(RECOMMENDATION_MOODS, { error: 'Choose a mood.' }),
+  language: lessonLanguageSchema.default('en'),
+});
+
+export const shelfPickResponseSchema = z.object({
+  book: z
+    .object({
+      id: z.string().uuid(),
+      title: z.string(),
+      author: z.string(),
+      reason: z.string(),
+      why: z.string(),
+    })
+    .nullable(),
+  message: z.string().optional(),
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
